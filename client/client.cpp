@@ -73,6 +73,12 @@ BlockHit get_block_looked_at(World& world, const glm::vec3& look_direction) {
 int main(void) {
     // Create renderer
     Renderer renderer("Voxel Earth", width, height, true, nullptr, false, 0);
+    struct RendererCleanup {
+        Renderer& renderer;
+        ~RendererCleanup() {
+            renderer.destroy();
+        }
+    } renderer_cleanup{renderer};
 
     std::cout << "Creating world...\n";
     // Create world
