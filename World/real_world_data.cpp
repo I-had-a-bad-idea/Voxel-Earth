@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <memory>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -354,10 +355,13 @@ WorldCoverTile WorldCoverFetcher::world_cover_tile_fetch(int zoom, int tile_x, i
     }
 
     TiffMemoryFile memory_file{cached_header, {}, 0, cached_file_size};
-    TIFF* tiff = TIFFClientOpen(
-        filename.c_str(), "r", &memory_file,
-        &tiff_read, &tiff_write, &tiff_seek, &tiff_close, &tiff_size,
-        &tiff_map, &tiff_unmap
+    std::unique_ptr<TIFF, decltype(&TIFFClose)> tiff(
+        TIFFClientOpen(
+            filename.c_str(), "r", &memory_file,
+            &tiff_read, &tiff_write, &tiff_seek, &tiff_close, &tiff_size,
+            &tiff_map, &tiff_unmap
+        ),
+        &TIFFClose
     );
     if (!tiff) {
         throw std::runtime_error("Failed to open downloaded land cover GeoTIFF");
@@ -368,13 +372,12 @@ WorldCoverTile WorldCoverFetcher::world_cover_tile_fetch(int zoom, int tile_x, i
     uint16_t bits_per_sample = 0;
     uint16_t samples_per_pixel = 0;
     uint16_t sample_format = SAMPLEFORMAT_UINT;
-    if (!TIFFGetField(tiff, TIFFTAG_IMAGEWIDTH, &width) ||
-        !TIFFGetField(tiff, TIFFTAG_IMAGELENGTH, &height) ||
-        !TIFFGetField(tiff, TIFFTAG_BITSPERSAMPLE, &bits_per_sample) ||
-        !TIFFGetField(tiff, TIFFTAG_SAMPLESPERPIXEL, &samples_per_pixel) ||
-        !TIFFGetFieldDefaulted(tiff, TIFFTAG_SAMPLEFORMAT, &sample_format) ||
+    if (!TIFFGetField(tiff.get(), TIFFTAG_IMAGEWIDTH, &width) ||
+        !TIFFGetField(tiff.get(), TIFFTAG_IMAGELENGTH, &height) ||
+        !TIFFGetField(tiff.get(), TIFFTAG_BITSPERSAMPLE, &bits_per_sample) ||
+        !TIFFGetField(tiff.get(), TIFFTAG_SAMPLESPERPIXEL, &samples_per_pixel) ||
+        !TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_SAMPLEFORMAT, &sample_format) ||
         bits_per_sample != 8 || samples_per_pixel != 1 || sample_format != SAMPLEFORMAT_UINT) {
-        TIFFClose(tiff);
         throw std::runtime_error("Unsupported land cover GeoTIFF format");
     }
 
@@ -382,11 +385,10 @@ WorldCoverTile WorldCoverFetcher::world_cover_tile_fetch(int zoom, int tile_x, i
     uint32_t tile_height = 0;
     toff_t* tile_offsets = nullptr;
     toff_t* tile_byte_counts = nullptr;
-    if (!TIFFGetField(tiff, TIFFTAG_TILEWIDTH, &tile_width) ||
-        !TIFFGetField(tiff, TIFFTAG_TILELENGTH, &tile_height) ||
-        !TIFFGetField(tiff, TIFFTAG_TILEOFFSETS, &tile_offsets) ||
-        !TIFFGetField(tiff, TIFFTAG_TILEBYTECOUNTS, &tile_byte_counts)) {
-        TIFFClose(tiff);
+    if (!TIFFGetField(tiff.get(), TIFFTAG_TILEWIDTH, &tile_width) ||
+        !TIFFGetField(tiff.get(), TIFFTAG_TILELENGTH, &tile_height) ||
+        !TIFFGetField(tiff.get(), TIFFTAG_TILEOFFSETS, &tile_offsets) ||
+        !TIFFGetField(tiff.get(), TIFFTAG_TILEBYTECOUNTS, &tile_byte_counts)) {
         throw std::runtime_error("GeoTIFF tile index is unavailable");
     }
 
@@ -401,7 +403,7 @@ WorldCoverTile WorldCoverFetcher::world_cover_tile_fetch(int zoom, int tile_x, i
          y <= static_cast<uint32_t>(source_y1); y += tile_height) {
         for (uint32_t x = static_cast<uint32_t>(source_x0) / tile_width * tile_width;
              x <= static_cast<uint32_t>(source_x1); x += tile_width) {
-            const uint32_t index = TIFFComputeTile(tiff, x, y, 0, 0);
+            const uint32_t index = TIFFComputeTile(tiff.get(), x, y, 0, 0);
             range_start = std::min(range_start, tile_offsets[index]);
             range_end = std::max(range_end, tile_offsets[index] + tile_byte_counts[index] - 1);
         }
@@ -428,12 +430,11 @@ WorldCoverTile WorldCoverFetcher::world_cover_tile_fetch(int zoom, int tile_x, i
             const int source_y = std::clamp(static_cast<int>((tile_lat + 3.0 - latitude) / 3.0 * height), 0, static_cast<int>(height) - 1);
             const uint32_t block_x = static_cast<uint32_t>(source_x) / tile_width * tile_width;
             const uint32_t block_y = static_cast<uint32_t>(source_y) / tile_height * tile_height;
-            const uint32_t index = TIFFComputeTile(tiff, block_x, block_y, 0, 0);
+            const uint32_t index = TIFFComputeTile(tiff.get(), block_x, block_y, 0, 0);
             auto [block, inserted] = decoded_tiles.try_emplace(index);
             if (inserted) {
                 block->second.resize(static_cast<size_t>(tile_width) * tile_height);
-                if (TIFFReadTile(tiff, block->second.data(), block_x, block_y, 0, 0) < 0) {
-                    TIFFClose(tiff);
+                if (TIFFReadTile(tiff.get(), block->second.data(), block_x, block_y, 0, 0) < 0) {
                     throw std::runtime_error("Failed to read cropped land cover data");
                 }
             }
@@ -443,7 +444,6 @@ WorldCoverTile WorldCoverFetcher::world_cover_tile_fetch(int zoom, int tile_x, i
         }
     }
 
-    TIFFClose(tiff);
     std::cout << "Fetched land cover tile " << tile << " for elevation tile " << tile_x << ", " << tile_y
               << " (" << memory_file.data_range.size() << " bytes of raster data)" << std::endl;
     return tile_data;
