@@ -122,6 +122,27 @@ World::~World() {
     }
     mesh_update_condition.notify_one();
     mesh_update_thread.join();
+
+    scene.objects_by_mesh_by_shader.clear();
+
+    std::vector<Mesh> meshes_to_destroy;
+    std::unordered_set<Mesh*> destroyed_meshes;
+    for (auto& [pos, chunk] : chunks) {
+        if (chunk.mesh && destroyed_meshes.insert(chunk.mesh.get()).second) {
+            meshes_to_destroy.push_back(std::move(*chunk.mesh));
+        }
+    }
+    renderer.destroy_meshes(std::move(meshes_to_destroy));
+
+    if (player_mesh) {
+        renderer.destroy_mesh(*player_mesh);
+    }
+    if (atlas_texture) {
+        renderer.destroy_texture(*atlas_texture);
+    }
+    if (shader) {
+        renderer.destroy_shader(*shader);
+    }
 }
 
 void World::fetch_elevation_tiles() {
