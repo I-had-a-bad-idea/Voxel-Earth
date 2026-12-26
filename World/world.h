@@ -11,6 +11,7 @@
 #include <thread>
 #include <utility>
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 #include <VGL/renderer.h>
@@ -61,6 +62,7 @@ class World {
     struct TerrainChunkData {
         std::vector<TerrainColumn> columns;
         int max_height = SEA_LEVEL;
+        int min_height = std::numeric_limits<int>::max();
     };
 
     struct GeneratedChunk {

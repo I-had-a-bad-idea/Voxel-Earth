@@ -233,13 +233,23 @@ void World::generate_chunks() {
 
         // Data depends only on horizontal position, so reuse it across vertical chunks.
         const auto terrain = get_chunk_terrain_columns(pos.x, pos.z);
+        const int camera_chunk_x = generation_camera_chunk_x.load(std::memory_order_relaxed);
+        const int camera_chunk_y = generation_camera_chunk_y.load(std::memory_order_relaxed);
+        const int camera_chunk_z = generation_camera_chunk_z.load(std::memory_order_relaxed);
         const ChunkLOD lod = lod_for_chunk_distance(
-            pos.x - generation_camera_chunk_x.load(std::memory_order_relaxed),
-            pos.y - generation_camera_chunk_y.load(std::memory_order_relaxed),
-            pos.z - generation_camera_chunk_z.load(std::memory_order_relaxed)
+            pos.x - camera_chunk_x,
+            pos.y - camera_chunk_y,
+            pos.z - camera_chunk_z
         );
 
-        if (pos.y * CHUNK_SIZE_Y > terrain->max_height) {
+        const int horizontal_distance = std::max(
+            std::abs(pos.x - camera_chunk_x),
+            std::abs(pos.z - camera_chunk_z)
+        );
+        const int chunk_top = (pos.y + 1) * CHUNK_SIZE_Y;
+        if (pos.y * CHUNK_SIZE_Y > terrain->max_height ||
+            (horizontal_distance > UNDERGROUND_STREAM_DISTANCE &&
+             chunk_top <= terrain->min_height)) {
             std::lock_guard lock(generation_mutex);
             completed_chunks.push({pos, nullptr, lod, {}});
             continue;
@@ -434,6 +444,7 @@ std::shared_ptr<const World::TerrainChunkData> World::get_chunk_terrain_columns(
                     chunk_z * CHUNK_SIZE_Z + z
                 );
                 terrain->max_height = std::max(terrain->max_height, column.height);
+                terrain->min_height = std::min(terrain->min_height, column.height);
             }
         }
     } catch (...) {
