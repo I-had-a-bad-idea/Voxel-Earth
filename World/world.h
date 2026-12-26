@@ -27,12 +27,12 @@ constexpr float player_height = 1.0f;
 constexpr float player_half_width = 0.3f;
 
 
-constexpr int MAX_NEW_REQUESTS_PER_FRAME = 16;
+constexpr int MAX_NEW_REQUESTS_PER_FRAME = 64;
 constexpr unsigned int MAX_CHUNK_GENERATION_WORKERS = 4;
 constexpr int MAX_CHUNK_REMOVALS_PER_FRAME = 16;
 
-constexpr int RENDER_DISTANCE = 35;
-constexpr int VERTICAL_RENDER_DISTANCE = 20;
+constexpr int RENDER_DISTANCE = 50;
+constexpr int VERTICAL_RENDER_DISTANCE = 50;
 constexpr int UNDERGROUND_STREAM_DISTANCE = 1;
 constexpr int ELEVATION_ZOOM = 15;
 constexpr int ELEVATION_TILE_CACHE_DISTANCE = 10; // in tiles, not chunks (40 chunks)
