@@ -5,22 +5,22 @@ namespace {
 ChunkLOD lod_for_chunk_distance(int dx, int dy, int dz) {
     // return ChunkLOD::LOD0;
     const int distance = std::max(std::abs(dx), std::max(std::abs(dy), std::abs(dz)));
-    if (distance <= 5) {
+    if (distance <= 10) {
         return ChunkLOD::LOD0;
     }
     if (distance <= 20) {
         return ChunkLOD::LOD1;
     }
-    if (distance <= 25) {
+    if (distance <= 40) {
         return ChunkLOD::LOD2;
     }
-    if (distance <= 30) {
+    if (distance <= 70) {
         return ChunkLOD::LOD3;
     }
-    if (distance <= 35) {
+    if (distance <= 80) {
         return ChunkLOD::LOD4;
     }
-    if (distance <= 40) {
+    if (distance <= 100) {
         return ChunkLOD::LOD5;
     }
     return ChunkLOD::LOD6;
